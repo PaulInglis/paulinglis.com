@@ -1,0 +1,22 @@
+name: Diagnose SSH (temporary, read-only)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List hosting folders (read-only)
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -v -i ~/.ssh/k -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            'echo "HOME=$HOME"; ls -la ~; echo ---; ls -la ~/domains 2>&1; echo ---; for d in ~/domains/*/; do echo "$d"; ls -la "$d" 2>&1 | head -20; done; echo ---; ls -la ~/public_html 2>&1 | head' 2>&1 \
+            | grep -vE "^debug1: (Reading|Connecting|Local|Remote|kex|SSH2|Server|Host|Will|Sending|expecting|rekey|channel|Entering|pledge|client_|Requesting|Next|Offering|identity|Skipping|Authentications)" | sed 's/^debug1: //'
