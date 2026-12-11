@@ -1,7 +1,7 @@
 import photo from '../assets/paul-inglis.webp';
-import { currentEmployerStart, profile } from '../data/profile';
+import { currentEmployerStart, profile, visibleTestimonials } from '../data/profile';
 import { formatDuration, formatRange, yearsSince } from '../lib/dates';
-import { CheckShieldIcon, CodeIcon, RocketIcon, ServerIcon, UsersIcon } from './Icons';
+import { CheckShieldIcon, CodeIcon, RocketIcon, ServerIcon, SparkleIcon, UsersIcon } from './Icons';
 import { Section } from './Section';
 
 export function Availability() {
@@ -121,7 +121,14 @@ export function Experience() {
   );
 }
 
-const groupIcons = [CodeIcon, CheckShieldIcon, ServerIcon, RocketIcon, UsersIcon];
+const groupIcons: Record<string, typeof CodeIcon> = {
+  'Front end': CodeIcon,
+  'AI-assisted engineering': SparkleIcon,
+  'Testing & quality': CheckShieldIcon,
+  'Back end & data': ServerIcon,
+  'Delivery & DevOps': RocketIcon,
+  Leadership: UsersIcon,
+};
 
 export function Skills() {
   return (
@@ -132,8 +139,8 @@ export function Skills() {
       intro="Deep front-end expertise, backed by years of full-stack .NET and a strong focus on quality and delivery."
     >
       <div className="skills-grid">
-        {profile.skillGroups.map((g, i) => {
-          const Icon = groupIcons[i % groupIcons.length] ?? CodeIcon;
+        {profile.skillGroups.map((g) => {
+          const Icon = groupIcons[g.name] ?? CodeIcon;
           return (
             <div key={g.name} className="skill-card">
               <h3>
@@ -155,12 +162,12 @@ export function Skills() {
 }
 
 export function Testimonials() {
-  if (profile.testimonials.length === 0) return null;
+  if (visibleTestimonials.length === 0) return null;
   return (
     <Section id="testimonials" kicker="04 · testimonials" title="What colleagues say.">
       <div className="testimonials">
-        {profile.testimonials.map((t) => (
-          <figure key={t.name} className="testimonial">
+        {visibleTestimonials.map((t) => (
+          <figure key={t.quote} className="testimonial">
             <blockquote>{t.quote}</blockquote>
             <figcaption>
               <strong>{t.name}</strong>
@@ -176,7 +183,7 @@ export function Testimonials() {
 
 export function Education() {
   return (
-    <Section id="education" kicker={profile.testimonials.length ? '05 · education' : '04 · education'} title="Education.">
+    <Section id="education" kicker={visibleTestimonials.length ? '05 · education' : '04 · education'} title="Education.">
       {profile.education.map((e) => (
         <div key={e.institution} className="edu-card">
           <div>

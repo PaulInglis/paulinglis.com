@@ -3,9 +3,9 @@ import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
 import { Nav, type NavItem } from './components/Nav';
 import { About, Availability, Education, Experience, Skills, Stats, Testimonials } from './components/Sections';
-import { profile } from './data/profile';
+import { visibleTestimonials } from './data/profile';
 
-const hasTestimonials = profile.testimonials.length > 0;
+const hasTestimonials = visibleTestimonials.length > 0;
 
 const NAV: NavItem[] = [
   { id: 'about', label: 'About' },

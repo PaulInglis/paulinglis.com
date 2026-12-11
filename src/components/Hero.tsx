@@ -76,6 +76,11 @@ export function Hero() {
             <span className="tok-p">, </span>
             <span className="tok-s">'mentoring'</span>
             <span className="tok-p">],</span>
+            {'\n  '}ai<span className="tok-p">: [</span>
+            <span className="tok-s">'Claude'</span>
+            <span className="tok-p">, </span>
+            <span className="tok-s">'Claude Code'</span>
+            <span className="tok-p">],</span>
             {'\n  '}location<span className="tok-p">:</span> <span className="tok-s">'{profile.shortLocation}'</span>
             <span className="tok-p">,</span>
             {'\n'}
