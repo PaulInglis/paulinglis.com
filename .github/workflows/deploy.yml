@@ -53,13 +53,14 @@ jobs:
       SSH_PORT: ${{ secrets.SSH_PORT }}
       SSH_USER: ${{ secrets.SSH_USER }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
     steps:
       - name: Check deploy configuration
         id: config
         run: |
           missing=()
-          for name in SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY DEPLOY_PATH; do
+          for name in SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS DEPLOY_PATH; do
             [ -z "${!name}" ] && missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -81,7 +82,18 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # Host keys are pinned (verified against hPanel's fingerprints), never trusted on first use.
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CFG
+          Host deploy-target
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+          CFG
 
       - name: Sanity-check target directory
         if: steps.config.outputs.ready == 'true'
@@ -92,15 +104,15 @@ jobs:
             */public_html|*/public_html/) ;;
             *) echo "::error::DEPLOY_PATH must end in public_html (got '$DEPLOY_PATH')"; exit 1 ;;
           esac
-          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "test -d '$DEPLOY_PATH'"
+          ssh deploy-target "test -d '$DEPLOY_PATH'" || { echo "::error::Cannot reach $DEPLOY_PATH over SSH (key not authorised in hPanel, or path wrong)"; exit 1; }
 
       - name: Deploy (rsync, mirror)
         if: steps.config.outputs.ready == 'true'
         run: |
           rsync -rlvzc --delete \
             --exclude='.well-known/' \
-            -e "ssh -i $HOME/.ssh/deploy_key -p $SSH_PORT" \
-            dist/ "$SSH_USER@$SSH_HOST:${DEPLOY_PATH%/}/"
+            -e ssh \
+            dist/ "deploy-target:${DEPLOY_PATH%/}/"
 
       - name: Smoke test
         if: steps.config.outputs.ready == 'true'

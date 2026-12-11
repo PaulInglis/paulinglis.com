@@ -52,6 +52,7 @@ To test the contact form locally, copy `.env.example` to `.env.local` and add th
 | `SSH_USER`        | Username (e.g. `u123456789`)                            |
 | `DEPLOY_PATH`     | e.g. `/home/u123456789/domains/paulinglis.com/public_html` |
 | `SSH_PRIVATE_KEY` | Private half of the deploy key (see below)              |
+| `SSH_KNOWN_HOSTS` | Pinned host keys: `ssh-keyscan -p 65002 <IP>`, checked against hPanel's fingerprints |
 
 **Repository variable** (same page, Variables tab):
 
