@@ -1,0 +1,111 @@
+name: Build & deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once; let an in-flight deploy finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Lint, type-check & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+        env:
+          # Public by design (Web3Forms keys only allow delivery to your inbox).
+          VITE_WEB3FORMS_ACCESS_KEY: ${{ vars.WEB3FORMS_ACCESS_KEY }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: dist
+          include-hidden-files: true # ships public/.htaccess
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Hostinger
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://paulinglis.com
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - name: Check deploy configuration
+        id: config
+        run: |
+          missing=()
+          for name in SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY DEPLOY_PATH; do
+            [ -z "${!name}" ] && missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::warning title=Deploy skipped::Missing repository secrets: ${missing[*]}. See README → Deployment."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v8
+        if: steps.config.outputs.ready == 'true'
+        with:
+          name: site
+          path: dist
+
+      - name: Configure SSH
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Sanity-check target directory
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          # Refuse to mirror into anything that isn't a public_html folder –
+          # rsync --delete would otherwise wipe the wrong directory.
+          case "$DEPLOY_PATH" in
+            */public_html|*/public_html/) ;;
+            *) echo "::error::DEPLOY_PATH must end in public_html (got '$DEPLOY_PATH')"; exit 1 ;;
+          esac
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "test -d '$DEPLOY_PATH'"
+
+      - name: Deploy (rsync, mirror)
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          rsync -rlvzc --delete \
+            --exclude='.well-known/' \
+            -e "ssh -i $HOME/.ssh/deploy_key -p $SSH_PORT" \
+            dist/ "$SSH_USER@$SSH_HOST:${DEPLOY_PATH%/}/"
+
+      - name: Smoke test
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          sleep 3
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://paulinglis.com/)
+          echo "https://paulinglis.com/ → HTTP $code"
+          [ "$code" = "200" ] || { echo "::error::Site did not return 200"; exit 1; }
